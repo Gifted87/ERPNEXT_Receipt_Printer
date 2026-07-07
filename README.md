@@ -44,16 +44,22 @@ bench --site site1.local clear-cache
 
 ## 📖 How to Use
 
+### 🌐 Online Operations (Internet Required)
+These actions connect to the ERPNext server to fetch or sync your database:
 1. **Accessing the App**: Navigate to `http://<your-site>/pos`.
-2. **Starting a Session**:
-   - Ensure you are online.
-   - Select your **Company**, **Location / POS Profile**, and enter the **Cashier Name**.
-   - Click **Start Session & Load Items** to download and cache the data.
-3. **Selling & Printing**:
-   - Tap items to add them to the cart.
-   - Change quantity or add discounts.
-   - Click **Print Bill** to open the styled print preview dialog.
-   - Click **Print Now** to trigger the browser print dialog.
+2. **Starting a POS Session**:
+   - Make sure you are online.
+   - Select your **Company**, **Location / POS Profile**, and enter your **Cashier Name**.
+   - Click **Start Session & Load Items** to download and cache items, categories, prices, and letterheads to the browser.
+3. **Reloading / Syncing Data**:
+   - Tap the **Reload icon** in the top header to fetch the latest items and pricing from ERPNext.
+
+### 🔌 Offline Operations (No Internet Needed)
+Once your session is started, the app runs completely standalone in the browser. You do **not** need an internet connection for these:
+- **Selling**: Search items, tap to add to cart, and use the `+`/`−` controls to adjust quantities.
+- **Local Settings**: Edit local tax percentage overrides or customize the receipt footer message.
+- **Cart Controls**: Apply fixed/percentage discounts or toggle the round-off option.
+- **Preview & Printing**: Open the formatted thermal preview and print receipts immediately to your 80mm/58mm printers.
 
 ---
 

@@ -2,6 +2,12 @@
 
 A high-speed, offline-capable POS bill printing webpage for ERPNext. It utilizes IndexedDB to cache items, price lists, and company details in the browser, allowing the cashier interface to run extremely fast and offline.
 
+## 📸 Screenshots
+
+| POS Dashboard | Session Start |
+|---|---|
+| ![POS Dashboard](images/pos_dashboard.png) | ![Session Start](images/session_start.png) |
+
 ---
 
 ## ✨ Key Features

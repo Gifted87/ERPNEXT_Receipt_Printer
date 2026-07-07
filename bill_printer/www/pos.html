@@ -1,0 +1,1530 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bill Printer</title>
+  <meta name="description" content="Bill Printer — Offline Bill Printing System">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+    .hide-scrollbar::-webkit-scrollbar { display: none; }
+    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Modals */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.65);
+      backdrop-filter: blur(5px); z-index: 9999;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .modal-overlay.hidden { display: none; }
+
+    /* Category sidebar */
+    .cat-btn { transition: all 0.15s ease; }
+    .cat-btn.active { background: #fff7ed; border: 1px solid #fb923c; color: #ea580c; }
+    .cat-btn:not(.active) { border: 1px solid transparent; }
+
+    /* Product card */
+    .product-card { transition: all 0.18s ease; cursor: pointer; }
+    .product-card:hover { border-color: #a5b4fc; box-shadow: 0 4px 22px rgba(99,102,241,0.13); transform: translateY(-2px); }
+
+    /* Qty pop animation */
+    @keyframes pop { 0%,100%{transform:scale(1)} 50%{transform:scale(1.3)} }
+    .pop { animation: pop 0.2s ease; }
+
+    /* Spinner */
+    @keyframes spin-anim { to { transform: rotate(360deg); } }
+    .spinning { animation: spin-anim 1s linear infinite; display: inline-block; }
+
+    /* Placeholder color backgrounds for items without images */
+    .color-bg-1  { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+    .color-bg-2  { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+    .color-bg-3  { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); }
+    .color-bg-4  { background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%); }
+    .color-bg-5  { background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); }
+    .color-bg-6  { background: linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%); }
+    .color-bg-7  { background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%); }
+    .color-bg-8  { background: linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%); }
+    .color-bg-9  { background: linear-gradient(135deg, #fd7743 0%, #fd3343 100%); }
+    .color-bg-10 { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); }
+    .color-bg-11 { background: linear-gradient(135deg, #f7971e 0%, #ffd200 100%); }
+    .color-bg-12 { background: linear-gradient(135deg, #c471ed 0%, #12c2e9 100%); }
+
+    /* ─── 80mm RECEIPT PRINT ─────────────────────────────────────────── */
+    @media print {
+      @page { size: auto; margin: 0 !important; }
+      body > *:not(#receipt-print-area) { display: none !important; }
+      body * { visibility: hidden !important; }
+      #receipt-print-area, #receipt-print-area * { visibility: visible !important; }
+      #receipt-print-area {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 3mm !important;
+        background: #fff !important;
+        box-sizing: border-box !important;
+      }
+    }
+    /* ── Receipt Design (Beautiful Thermal Style) ───────────────────── */
+    #receipt-print-area { width: 240px; background: #fff; padding: 4px; box-sizing: border-box; }
+    #receipt-screen-area { width: 100%; max-width: 240px; background: #fff; box-sizing: border-box; }
+
+    .pos-receipt {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      font-size: 8.5pt;
+      font-weight: 600;
+      width: 100%;
+      max-width: 100%;
+      margin: 0 auto;
+      color: #000;
+      line-height: 1.35;
+    }
+    /* Header zone */
+    .pos-receipt .rct-header {
+      text-align: center;
+      margin-bottom: 6px;
+    }
+    .pos-receipt .rct-header img {
+      max-width: 100%;
+      max-height: 72px;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto 4px;
+    }
+    .pos-receipt .rct-co-name {
+      font-size: 13pt;
+      font-weight: 900;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+    .pos-receipt .rct-co-sub {
+      font-size: 7.5pt;
+      line-height: 1.4;
+      color: #222;
+    }
+    /* Dividers */
+    .pos-receipt .rct-dbl {
+      border-top: 3px double #000;
+      margin: 6px 0;
+      height: 0;
+      width: 100%;
+    }
+    .pos-receipt .rct-dash {
+      border: none;
+      border-top: 1px dashed #000;
+      margin: 4px 0;
+    }
+    .pos-receipt .rct-solid {
+      border: none;
+      border-top: 1.5px solid #000;
+      margin: 4px 0;
+    }
+    /* Badge: RECEIPT / BILL */
+    .pos-receipt .rct-badge {
+      text-align: center;
+      font-size: 9pt;
+      font-weight: 900;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      margin: 5px 0;
+    }
+    /* Meta info table */
+    .pos-receipt .rct-meta {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8pt;
+      margin-bottom: 2px;
+    }
+    .pos-receipt .rct-meta td { padding: 1px 0; vertical-align: top; }
+    .pos-receipt .rct-meta .ml { width: 42%; font-weight: 700; }
+    .pos-receipt .rct-meta .mr { width: 58%; text-align: right; }
+    /* Item table */
+    .pos-receipt .rct-items {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.5pt;
+    }
+    .pos-receipt .rct-items td {
+      padding: 3px 0;
+      vertical-align: top;
+    }
+    .pos-receipt .rct-items .ci-name {
+      width: 55%;
+      padding-right: 4px;
+      word-break: break-word;
+      font-weight: 700;
+    }
+    .pos-receipt .rct-items .ci-detail {
+      width: 45%;
+      text-align: right;
+      line-height: 1.1;
+    }
+    .pos-receipt .rct-items .ci-calc {
+      display: block;
+      font-size: 8pt;
+      color: #000;
+      font-weight: 700;
+    }
+    .pos-receipt .rct-items .ci-amt-val {
+      display: block;
+      font-weight: 900;
+      font-size: 9pt;
+    }
+    .pos-receipt .rct-items tbody tr { border-bottom: 1px dotted #aaa; }
+    .pos-receipt .rct-items tbody tr:last-child { border-bottom: none; }
+    /* Totals */
+    .pos-receipt .rct-totals {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.5pt;
+    }
+    .pos-receipt .rct-totals td { padding: 1.5px 0; }
+    .pos-receipt .rct-totals .tl { text-align: left; }
+    .pos-receipt .rct-totals .tr { text-align: right; font-weight: 700; }
+    .pos-receipt .rct-grand {
+      font-size: 10.5pt;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .pos-receipt .rct-grand td { padding-top: 5px; }
+    /* Cashier + Footer */
+    .pos-receipt .rct-cashier {
+      font-size: 8pt;
+      margin: 5px 0 3px;
+    }
+    .pos-receipt .rct-footer {
+      text-align: center;
+      font-size: 8pt;
+      margin-top: 8px;
+      line-height: 1.6;
+    }
+    .pos-receipt .rct-footer .rct-thankyou {
+      font-size: 10pt;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+    .pos-receipt .rct-stars { letter-spacing: 4px; font-size: 9pt; }
+  </style>
+</head>
+<body class="h-full flex flex-col overflow-hidden">
+
+<!-- ════════════════════════════════════════════════════════════════════
+     SESSION SETUP MODAL
+════════════════════════════════════════════════════════════════════ -->
+<div id="session-modal" class="modal-overlay">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+    <!-- Header -->
+    <div class="bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-5 text-white">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
+          <i data-lucide="zap" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h2 class="text-lg font-bold">Bill Printer</h2>
+          <p class="text-indigo-200 text-xs">Start a POS Session</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Must-be-online warning -->
+    <div id="session-offline-block" class="hidden bg-rose-50 border-b border-rose-200 px-5 py-4">
+      <div class="flex items-start space-x-3">
+        <i data-lucide="wifi-off" class="w-5 h-5 text-rose-500 mt-0.5 flex-shrink-0"></i>
+        <div>
+          <p class="text-sm font-semibold text-rose-700">Internet Required</p>
+          <p class="text-xs text-rose-500 mt-0.5">Starting a session requires an internet connection to load items from ERPNext. Please connect and try again.</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="session-form" class="p-6 space-y-4">
+      <!-- Company -->
+      <div>
+        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">Company</label>
+        <div class="relative">
+          <select id="session-company"
+            class="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm appearance-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+            <option value="">Loading companies…</option>
+          </select>
+          <i data-lucide="chevron-down" class="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"></i>
+        </div>
+      </div>
+
+      <!-- Location (POS Profile) -->
+      <div>
+        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">Location / Station</label>
+        <div class="relative">
+          <select id="session-pos-profile"
+            class="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm appearance-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+            <option value="">Select company first…</option>
+          </select>
+          <i data-lucide="chevron-down" class="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"></i>
+        </div>
+        <p id="profile-price-list-hint" class="text-[10px] text-indigo-500 mt-1 ml-1 hidden">
+          Price List: <span id="hint-pl"></span>
+        </p>
+      </div>
+
+      <!-- Cashier -->
+      <div>
+        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">Cashier Name</label>
+        <input id="session-cashier" type="text" placeholder="Your name"
+          class="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+      </div>
+
+      <div id="session-error" class="hidden bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-600 flex items-start space-x-2">
+        <i data-lucide="alert-circle" class="w-4 h-4 mt-0.5 flex-shrink-0"></i>
+        <span id="session-error-text"></span>
+      </div>
+
+      <button id="btn-start-session"
+        class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-semibold text-sm transition-all flex items-center justify-center space-x-2 shadow-lg shadow-indigo-200">
+        <i data-lucide="play" class="w-4 h-4"></i>
+        <span>Start Session &amp; Load Items</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════════════
+     SETTINGS MODAL
+════════════════════════════════════════════════════════════════════ -->
+<div id="settings-modal" class="modal-overlay hidden">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+    <div class="bg-gradient-to-r from-slate-700 to-slate-900 px-6 py-4 text-white flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <i data-lucide="settings" class="w-5 h-5"></i>
+        <h3 class="font-bold text-base">Settings</h3>
+      </div>
+      <button id="btn-close-settings" class="w-7 h-7 bg-white/15 hover:bg-white/25 rounded-lg flex items-center justify-center">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <div class="p-6 space-y-5">
+      <!-- Current session info -->
+      <div class="bg-indigo-50 rounded-xl px-4 py-3 border border-indigo-100">
+        <p class="text-[10px] font-semibold text-indigo-500 uppercase tracking-wider mb-2">Active Session</p>
+        <div class="space-y-1 text-sm text-gray-700">
+          <div class="flex justify-between"><span class="text-gray-500">Company</span><span id="settings-current-company" class="font-medium">—</span></div>
+          <div class="flex justify-between"><span class="text-gray-500">Location</span><span id="settings-current-profile" class="font-medium">—</span></div>
+          <div class="flex justify-between"><span class="text-gray-500">Price List</span><span id="settings-current-pl" class="font-medium">—</span></div>
+          <div class="flex justify-between"><span class="text-gray-500">Cashier</span><span id="settings-current-cashier" class="font-medium">—</span></div>
+        </div>
+      </div>
+
+      <!-- Tax Override -->
+      <div>
+        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">Tax Rate Override (%)</label>
+        <div class="flex items-center space-x-2">
+          <input id="settings-tax-rate" type="number" min="0" max="100" step="0.5"
+            class="flex-1 border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+            placeholder="0.00">
+          <span class="text-sm text-gray-400">%</span>
+        </div>
+        <p class="text-[10px] text-gray-400 mt-1">Applies flat tax % to all items (overrides per-item tax). Set 0 to disable.</p>
+      </div>
+
+      <!-- Receipt Footer -->
+      <div>
+        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">Receipt Footer Message</label>
+        <input id="settings-footer" type="text" placeholder="e.g. Thank you for visiting!"
+          class="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+      </div>
+
+      <!-- Change Location -->
+      <div class="border-t border-gray-100 pt-4">
+        <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Change Session</p>
+        <button id="btn-change-session" onclick="openSessionModal()"
+          class="w-full py-2.5 border-2 border-indigo-300 text-indigo-700 rounded-xl font-semibold text-sm hover:bg-indigo-50 transition-all flex items-center justify-center space-x-2">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          <span>Change Company / Location</span>
+        </button>
+      </div>
+
+      <button id="btn-save-settings"
+        class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-sm transition-all shadow-lg shadow-indigo-200">
+        Save Settings
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════════════
+     PRINT RECEIPT MODAL
+════════════════════════════════════════════════════════════════════ -->
+<div id="receipt-modal" class="modal-overlay hidden">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden">
+    <div class="bg-gradient-to-r from-emerald-500 to-teal-600 px-6 py-4 text-white flex items-center justify-between">
+      <div class="flex items-center space-x-2">
+        <i data-lucide="printer" class="w-5 h-5"></i>
+        <h3 class="font-bold">Print Receipt</h3>
+      </div>
+      <button id="btn-close-receipt" class="w-7 h-7 bg-white/20 hover:bg-white/30 rounded-lg flex items-center justify-center">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+    <div class="p-4">
+      <div class="border border-gray-200 rounded-xl p-3 bg-gray-50 flex justify-center overflow-auto" style="max-height:460px">
+        <div id="receipt-screen-area"></div>
+      </div>
+      <div class="flex space-x-3 mt-4">
+        <button id="btn-do-print"
+          class="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-sm transition-all flex items-center justify-center space-x-2">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          <span>Print Now</span>
+        </button>
+        <button id="btn-new-order"
+          class="flex-1 py-3 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl font-semibold text-sm transition-all flex items-center justify-center space-x-2">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          <span>New Order</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════════════
+     DISCOUNT MODAL
+════════════════════════════════════════════════════════════════════ -->
+<div id="discount-modal" class="modal-overlay hidden">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xs mx-4 overflow-hidden">
+    <div class="bg-gradient-to-r from-rose-500 to-pink-600 px-6 py-4 text-white flex items-center justify-between">
+      <div class="flex items-center space-x-2">
+        <i data-lucide="tag" class="w-5 h-5"></i>
+        <h3 class="font-bold">Apply Discount</h3>
+      </div>
+      <button id="btn-close-discount" class="w-7 h-7 bg-white/20 hover:bg-white/30 rounded-lg flex items-center justify-center">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+    <div class="p-5 space-y-4">
+      <div class="flex rounded-xl overflow-hidden border border-gray-200">
+        <button id="disc-type-amount"  class="flex-1 py-2 text-sm font-semibold bg-indigo-600 text-white transition-all" onclick="setDiscType('amount')">Fixed Amount</button>
+        <button id="disc-type-percent" class="flex-1 py-2 text-sm font-semibold bg-white text-gray-600 transition-all" onclick="setDiscType('percent')">Percent %</button>
+      </div>
+      <input id="discount-value-input" type="number" min="0" step="0.01" placeholder="0.00"
+        class="w-full border border-gray-300 rounded-xl px-3 py-3 text-sm focus:ring-2 focus:ring-rose-500 focus:border-transparent">
+      <button id="btn-apply-discount"
+        class="w-full py-3 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-semibold text-sm transition-all">
+        Apply Discount
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Hidden print area (always in DOM, used for actual printing) -->
+<div id="receipt-print-area" aria-hidden="true" style="display:none;position:absolute;left:-9999px;top:0"></div>
+
+<!-- ════════════════════════════════════════════════════════════════════
+     TOP HEADER
+════════════════════════════════════════════════════════════════════ -->
+<header class="bg-white border-b border-gray-200 px-4 py-2 flex items-center justify-between z-10 flex-shrink-0">
+  <div class="flex items-center space-x-4">
+    <!-- Logo + Name -->
+    <div class="flex items-center space-x-2">
+      <div class="w-8 h-8 bg-gradient-to-br from-indigo-600 to-violet-600 rounded-lg flex items-center justify-center flex-shrink-0">
+        <i data-lucide="zap" class="w-4 h-4 text-white"></i>
+      </div>
+      <div class="hidden sm:block leading-tight">
+        <p class="text-sm font-bold text-gray-900" id="header-company-name">Bill Printer</p>
+        <p class="text-[10px] text-gray-400" id="header-location">–</p>
+      </div>
+    </div>
+    <!-- Clock -->
+    <div class="bg-emerald-500 text-white px-3 py-1.5 rounded-lg flex items-center space-x-1.5 text-sm font-semibold">
+      <i data-lucide="clock" class="w-4 h-4"></i>
+      <span id="clock-display">--:--:--</span>
+    </div>
+  </div>
+
+  <div class="flex items-center space-x-1.5">
+    <!-- Online indicator -->
+    <div id="online-indicator"
+      class="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+      <div class="w-1.5 h-1.5 rounded-full bg-emerald-500" id="online-dot"></div>
+      <span id="online-label">Online</span>
+    </div>
+
+    <!-- Price List badge -->
+    <div class="hidden md:flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-violet-50 text-violet-700 border border-violet-200">
+      <i data-lucide="tag" class="w-3 h-3"></i>
+      <span id="header-price-list">–</span>
+    </div>
+
+    <!-- Reload (requires internet) -->
+    <button id="btn-sync" title="Reload items (requires internet)" onclick="syncData()"
+      class="p-2 text-gray-500 hover:bg-gray-100 rounded-lg transition-all">
+      <i data-lucide="refresh-cw" class="w-5 h-5" id="sync-icon"></i>
+    </button>
+
+    <!-- Settings -->
+    <button id="btn-settings" title="Settings" onclick="openSettings()"
+      class="p-2 text-gray-500 hover:bg-gray-100 rounded-lg transition-all">
+      <i data-lucide="settings" class="w-5 h-5"></i>
+    </button>
+  </div>
+</header>
+
+
+<!-- ════════════════════════════════════════════════════════════════════
+     MAIN LAYOUT
+════════════════════════════════════════════════════════════════════ -->
+<div class="flex flex-1 overflow-hidden">
+
+  <!-- ── LEFT SIDEBAR: Categories ──────────────────────────────────── -->
+  <aside class="w-24 bg-white border-r border-gray-200 flex flex-col py-3 items-center overflow-y-auto hide-scrollbar">
+    <nav id="category-nav" class="flex flex-col space-y-2 w-full px-2">
+      <div class="flex flex-col items-center p-3 text-gray-300 rounded-xl">
+        <i data-lucide="loader" class="w-5 h-5 spinning mb-1"></i>
+        <span class="text-[10px]">Loading</span>
+      </div>
+    </nav>
+  </aside>
+
+  <!-- ── MAIN CONTENT ──────────────────────────────────────────────── -->
+  <main class="flex-1 flex flex-col overflow-hidden bg-gray-50">
+
+    <!-- Search bar -->
+    <div class="px-4 pt-3 pb-2.5 flex items-center space-x-3 border-b border-gray-100 bg-gray-50">
+      <div class="relative flex-1">
+        <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"></i>
+        <input id="search-input" type="text" placeholder="Search items…"
+          class="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white">
+      </div>
+      <span class="text-xs text-gray-400 whitespace-nowrap font-medium" id="item-count-badge"></span>
+    </div>
+
+    <!-- Product Grid -->
+    <div id="product-grid"
+      class="flex-1 overflow-y-auto hide-scrollbar p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 content-start">
+    </div>
+  </main>
+
+  <!-- ── RIGHT SIDEBAR: Order List ──────────────────────────────────── -->
+  <aside class="w-96 bg-white border-l border-gray-200 flex flex-col overflow-hidden">
+
+    <!-- Order header -->
+    <div class="px-4 py-3 border-b border-gray-100 flex items-center justify-between flex-shrink-0">
+      <h2 class="text-base font-bold text-gray-900">Order List</h2>
+      <div class="flex items-center space-x-2">
+        <span id="order-number-badge" class="text-[10px] bg-slate-800 text-white px-2 py-0.5 rounded-md font-mono">#ORD001</span>
+        <button onclick="clearOrder()" title="Clear order"
+          class="p-1.5 text-red-400 hover:bg-red-50 hover:text-red-600 rounded-lg transition-all">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Customer -->
+    <div class="px-4 py-3 border-b border-gray-100 flex-shrink-0">
+      <label class="block text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Customer</label>
+      <input id="customer-name-input" type="text" placeholder="Walk-in Customer"
+        class="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-gray-50 focus:ring-2 focus:ring-indigo-500 focus:border-transparent focus:bg-white">
+    </div>
+
+    <!-- Order items count -->
+    <div class="px-4 py-2.5 flex items-center justify-between flex-shrink-0">
+      <label class="text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Order Details</label>
+      <span id="cart-item-count" class="text-[10px] font-semibold text-emerald-600 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-100">Items: 0</span>
+    </div>
+
+    <!-- Cart items -->
+    <div id="cart-body" class="flex-1 overflow-y-auto hide-scrollbar px-4 space-y-2 pb-2">
+      <div id="cart-empty" class="flex flex-col items-center justify-center py-10 border-2 border-dashed border-gray-100 rounded-xl bg-gray-50 mt-1">
+        <div class="w-16 h-16 bg-indigo-50 rounded-full flex items-center justify-center mb-3">
+          <i data-lucide="shopping-cart" class="w-7 h-7 text-indigo-300"></i>
+        </div>
+        <p class="text-sm text-gray-400 font-medium">No items added</p>
+        <p class="text-xs text-gray-300 mt-0.5">Tap a product to add</p>
+      </div>
+    </div>
+
+    <!-- Payment Summary -->
+    <div class="border-t border-gray-100 px-4 py-3 space-y-2 flex-shrink-0">
+      <label class="block text-[10px] font-semibold text-gray-400 uppercase tracking-wider">Payment Summary</label>
+      <div class="space-y-1.5">
+        <div class="flex justify-between text-sm">
+          <span class="text-gray-500">Sub Total</span>
+          <span id="summary-subtotal" class="font-semibold text-gray-900">0.00</span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-gray-500">Tax</span>
+          <span id="summary-tax" class="font-semibold text-gray-900">0.00</span>
+        </div>
+        <div class="flex justify-between text-sm items-center">
+          <button onclick="openDiscountModal()"
+            class="flex items-center space-x-1 text-rose-500 font-semibold hover:text-rose-700 transition-all group">
+            <span>Discount</span>
+            <i data-lucide="edit-3" class="w-3 h-3 group-hover:scale-110 transition-transform"></i>
+          </button>
+          <span id="summary-discount" class="font-semibold text-rose-500">-0.00</span>
+        </div>
+        <div class="flex justify-between items-center text-sm">
+          <label class="flex items-center space-x-2 cursor-pointer text-gray-500">
+            <input id="roundoff-check" type="checkbox" onchange="recalcSummary()"
+              class="rounded text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5">
+            <span>Round Off</span>
+          </label>
+          <span id="summary-roundoff" class="font-semibold text-gray-900">0.00</span>
+        </div>
+      </div>
+      <div class="flex justify-between items-center pt-2 border-t border-gray-100">
+        <span class="font-bold text-gray-900 text-sm">Total Payable</span>
+        <span id="summary-total" class="text-xl font-extrabold text-indigo-700">0.00</span>
+      </div>
+    </div>
+
+    <!-- Print Bill -->
+    <div class="px-4 pb-4 flex-shrink-0">
+      <button id="btn-print-bill" onclick="openReceiptModal()"
+        class="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm transition-all shadow-lg shadow-indigo-200 flex items-center justify-center space-x-2">
+        <i data-lucide="printer" class="w-5 h-5"></i>
+        <span>Print Bill</span>
+      </button>
+    </div>
+
+  </aside><!-- end order sidebar -->
+
+</div><!-- end main layout -->
+
+
+<!-- ════════════════════════════════════════════════════════════════════
+     JAVASCRIPT
+════════════════════════════════════════════════════════════════════ -->
+<script>
+// ─────────────────────────────────────────────────────────────────────
+// CONFIG
+// ─────────────────────────────────────────────────────────────────────
+const API_BASE    = '/api/method/bill_printer.bill_printer.api.pos_data_api';
+const DB_NAME     = 'DreamsPOS_v2';
+const DB_VERSION  = 3;
+const STORE_ITEMS = 'items';
+const STORE_META  = 'meta';
+const COLOR_COUNT = 12;
+
+// ─────────────────────────────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────────────────────────────
+let db;
+let session   = {};    // { company, posProfile, priceList, cashier, currency }
+let settings  = {};    // { taxRate, footerMsg }
+let allItems  = [];
+let categories= [];    // [{name, label, image}]
+let cart      = [];
+let company   = {};    // {name, address, currency, letterhead_image, ...}
+let activeCategory = 'All';
+let discountType   = 'amount';
+let discountValue  = 0;
+let orderSeq       = 1;
+let allPosProfiles = []; // cached POS profiles per company
+
+// ─────────────────────────────────────────────────────────────────────
+// INDEXED DB
+// ─────────────────────────────────────────────────────────────────────
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains(STORE_ITEMS)) d.createObjectStore(STORE_ITEMS, { keyPath: 'item_code' });
+      if (!d.objectStoreNames.contains(STORE_META))  d.createObjectStore(STORE_META,  { keyPath: 'key' });
+    };
+    req.onsuccess = e => resolve(e.target.result);
+    req.onerror   = e => reject(e.target.error);
+  });
+}
+function dbPut(store, value) {
+  return new Promise((resolve, reject) => {
+    const tx  = db.transaction(store, 'readwrite');
+    const req = tx.objectStore(store).put(value);
+    req.onsuccess = () => resolve();
+    req.onerror   = e  => reject(e.target.error);
+  });
+}
+function dbGetAll(store) {
+  return new Promise((resolve, reject) => {
+    const tx  = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).getAll();
+    req.onsuccess = e => resolve(e.target.result);
+    req.onerror   = e => reject(e.target.error);
+  });
+}
+function dbGet(store, key) {
+  return new Promise((resolve, reject) => {
+    const tx  = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).get(key);
+    req.onsuccess = e => resolve(e.target.result);
+    req.onerror   = e => reject(e.target.error);
+  });
+}
+
+async function savePosDataToCache(data) {
+  // Clear & reload items
+  const tx = db.transaction(STORE_ITEMS, 'readwrite');
+  tx.objectStore(STORE_ITEMS).clear();
+  await new Promise(r => { tx.oncomplete = r; tx.onerror = r; });
+  for (const item of (data.items || [])) await dbPut(STORE_ITEMS, item);
+
+  await dbPut(STORE_META, { key: 'company',    value: data.company });
+  await dbPut(STORE_META, { key: 'categories', value: data.categories });
+  await dbPut(STORE_META, { key: 'currency',   value: data.currency });
+  await dbPut(STORE_META, { key: 'price_list', value: data.price_list });
+  await dbPut(STORE_META, { key: 'pos_profile',value: data.pos_profile });
+  await dbPut(STORE_META, { key: 'synced_at',  value: new Date().toISOString() });
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// ERPNext API
+// ─────────────────────────────────────────────────────────────────────
+function csrfToken() {
+  const m = document.cookie.match(/csrftoken=([^;]+)/);
+  return m ? m[1] : '';
+}
+async function callApi(method, params = {}) {
+  const url = new URL(`${API_BASE}.${method}`, location.origin);
+  Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+  const resp = await fetch(url.toString(), {
+    credentials: 'same-origin',
+    headers: { 'Accept': 'application/json', 'X-Frappe-CSRF-Token': csrfToken() }
+  });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const json = await resp.json();
+  if (json.exc) throw new Error(json.exc);
+  return json.message;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// CLOCK
+// ─────────────────────────────────────────────────────────────────────
+function startClock() {
+  const pad = n => String(n).padStart(2, '0');
+  const tick = () => {
+    const t = new Date();
+    document.getElementById('clock-display').textContent =
+      `${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`;
+  };
+  tick(); setInterval(tick, 1000);
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// ONLINE STATUS
+// ─────────────────────────────────────────────────────────────────────
+function updateOnlineStatus() {
+  const online = navigator.onLine;
+  const ind    = document.getElementById('online-indicator');
+  const dot    = document.getElementById('online-dot');
+  const lbl    = document.getElementById('online-label');
+  if (online) {
+    ind.className = 'flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+    lbl.textContent = 'Online';
+  } else {
+    ind.className = 'flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200';
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+    lbl.textContent = 'Offline';
+  }
+  return online;
+}
+window.addEventListener('online',  updateOnlineStatus);
+window.addEventListener('offline', updateOnlineStatus);
+
+// ─────────────────────────────────────────────────────────────────────
+// SESSION MODAL
+// ─────────────────────────────────────────────────────────────────────
+async function openSessionModal() {
+  document.getElementById('settings-modal').classList.add('hidden');
+  document.getElementById('session-modal').classList.remove('hidden');
+  document.getElementById('session-error').classList.add('hidden');
+
+  const online = updateOnlineStatus();
+  const offlineBlock = document.getElementById('session-offline-block');
+  const form         = document.getElementById('session-form');
+  const btn          = document.getElementById('btn-start-session');
+
+  if (!online) {
+    offlineBlock.classList.remove('hidden');
+    btn.disabled = true;
+  } else {
+    offlineBlock.classList.add('hidden');
+    btn.disabled = false;
+  }
+
+  // Load companies
+  const compSel = document.getElementById('session-company');
+  compSel.innerHTML = '<option value="">Loading…</option>';
+
+  if (online) {
+    try {
+      const companies = await callApi('get_companies');
+      compSel.innerHTML = companies.map(c =>
+        `<option value="${esc(c.name)}">${esc(c.company_name)} (${c.default_currency})</option>`
+      ).join('');
+
+      // Restore last selected
+      const lastCo = localStorage.getItem('pos_company');
+      if (lastCo) {
+        const opt = [...compSel.options].find(o => o.value === lastCo);
+        if (opt) compSel.value = lastCo;
+      }
+
+      await loadPosProfilesForCompany(compSel.value);
+    } catch(e) {
+      compSel.innerHTML = '<option value="">Failed to load companies</option>';
+    }
+  } else {
+    const lastCo = localStorage.getItem('pos_company');
+    if (lastCo) compSel.innerHTML = `<option value="${esc(lastCo)}">${esc(lastCo)}</option>`;
+  }
+
+  // Cashier
+  const lastCashier = localStorage.getItem('pos_cashier');
+  if (lastCashier) document.getElementById('session-cashier').value = lastCashier;
+
+  lucide.createIcons();
+}
+
+async function loadPosProfilesForCompany(companyName) {
+  const profSel = document.getElementById('session-pos-profile');
+  const hint    = document.getElementById('profile-price-list-hint');
+  const hintPl  = document.getElementById('hint-pl');
+
+  if (!companyName) {
+    profSel.innerHTML = '<option value="">Select company first…</option>';
+    hint.classList.add('hidden');
+    return;
+  }
+
+  profSel.innerHTML = '<option value="">Loading…</option>';
+  try {
+    allPosProfiles = await callApi('get_pos_profiles', { company: companyName });
+    profSel.innerHTML = allPosProfiles.map(p =>
+      `<option value="${esc(p.name)}">${esc(p.name)}</option>`
+    ).join('');
+
+    if (!profSel.innerHTML.includes('<option')) {
+      profSel.innerHTML = '<option value="">No profiles available</option>';
+      return;
+    }
+
+    // Restore last selection
+    const lastPP = localStorage.getItem('pos_profile');
+    if (lastPP) {
+      const opt = [...profSel.options].find(o => o.value === lastPP);
+      if (opt) profSel.value = lastPP;
+    }
+
+    updateProfileHint();
+  } catch(e) {
+    profSel.innerHTML = '<option value="">Error loading profiles</option>';
+  }
+}
+
+function updateProfileHint() {
+  const profSel = document.getElementById('session-pos-profile');
+  const hint    = document.getElementById('profile-price-list-hint');
+  const hintPl  = document.getElementById('hint-pl');
+  const chosen  = allPosProfiles.find(p => p.name === profSel.value);
+  if (chosen && chosen.selling_price_list) {
+    hintPl.textContent = chosen.selling_price_list;
+    hint.classList.remove('hidden');
+  } else {
+    hint.classList.add('hidden');
+  }
+}
+
+async function startSession() {
+  const online = navigator.onLine;
+  if (!online) {
+    showSessionError('Internet connection required to start a session.');
+    return;
+  }
+
+  const companyVal = document.getElementById('session-company').value;
+  const posProfile = document.getElementById('session-pos-profile').value;
+  const cashier    = document.getElementById('session-cashier').value.trim() || 'Cashier';
+
+  if (!companyVal) { showSessionError('Please select a company.'); return; }
+  if (!posProfile)  { showSessionError('Please select a location / POS profile.'); return; }
+
+  document.getElementById('session-error').classList.add('hidden');
+  const btn = document.getElementById('btn-start-session');
+  btn.disabled = true;
+  btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 spinning"></i><span>Loading items…</span>';
+  lucide.createIcons();
+
+  try {
+    const data = await callApi('get_pos_data', { pos_profile: posProfile, company: companyVal });
+    await savePosDataToCache(data);
+
+    session = {
+      company:    companyVal,
+      posProfile: posProfile,
+      priceList:  data.price_list,
+      cashier:    cashier,
+      currency:   data.currency
+    };
+    company = data.company || {};
+
+    localStorage.setItem('pos_company',  companyVal);
+    localStorage.setItem('pos_profile',  posProfile);
+    localStorage.setItem('pos_cashier',  cashier);
+
+    initPOS(data);
+    document.getElementById('session-modal').classList.add('hidden');
+    showToast(`✓ Loaded ${data.items.length} items from ${posProfile}`);
+
+  } catch(e) {
+    console.error(e);
+    showSessionError('Error: ' + (e.message || 'Unknown error — check console.'));
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i data-lucide="play" class="w-4 h-4"></i><span>Start Session &amp; Load Items</span>';
+    lucide.createIcons();
+  }
+}
+
+function showSessionError(msg) {
+  const el = document.getElementById('session-error');
+  document.getElementById('session-error-text').textContent = msg;
+  el.classList.remove('hidden');
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// SYNC / RELOAD (requires internet)
+// ─────────────────────────────────────────────────────────────────────
+async function syncData() {
+  if (!navigator.onLine) {
+    showToast('⚠ Internet required to reload items.', true);
+    return;
+  }
+  if (!session.posProfile) {
+    openSessionModal();
+    return;
+  }
+
+  const icon = document.getElementById('sync-icon');
+  icon.classList.add('spinning');
+
+  try {
+    const data = await callApi('get_pos_data', {
+      pos_profile: session.posProfile,
+      company:     session.company
+    });
+    await savePosDataToCache(data);
+    session.currency  = data.currency;
+    session.priceList = data.price_list;
+    company = data.company || {};
+    initPOS(data);
+    showToast(`✓ Reloaded ${data.items.length} items`);
+  } catch(e) {
+    showToast('⚠ Reload failed: ' + e.message, true);
+  } finally {
+    icon.classList.remove('spinning');
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// INIT POS
+// ─────────────────────────────────────────────────────────────────────
+function initPOS(data) {
+  allItems   = data.items   || [];
+  categories = data.categories || [];
+
+  // Header
+  document.getElementById('header-company-name').textContent = (company.name || session.company || 'Bill Printer');
+  document.getElementById('header-location').textContent     = session.posProfile || '–';
+  document.getElementById('header-price-list').textContent   = session.priceList  || '–';
+
+  buildCategoryNav();
+  filterAndRender();
+  lucide.createIcons();
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// CATEGORY SIDEBAR
+// ─────────────────────────────────────────────────────────────────────
+
+// Lucide icon per common group name keywords
+const CAT_ICON_MAP = [
+  ['food|meal|lunch|dinner|breakfast', 'utensils'],
+  ['drink|bev|juice|water|soft|soda', 'coffee'],
+  ['beer|lager|stout|ale|brew', 'beer'],
+  ['wine|champagne', 'wine'],
+  ['cocktail|mixer', 'martini'],
+  ['spirit|whisky|gin|vodka|rum|cognac', 'flask-conical'],
+  ['shisha|hookah', 'flame'],
+  ['service', 'briefcase'],
+  ['room|hotel|lodge', 'building'],
+  ['kitchen', 'chef-hat'],
+  ['luxury|vip|premium', 'crown'],
+  ['consumable|misc|general|product', 'box'],
+  ['cream|beauty|care', 'sparkles'],
+];
+
+function iconForCategory(name) {
+  const lower = (name || '').toLowerCase();
+  for (const [pattern, icon] of CAT_ICON_MAP) {
+    if (new RegExp(pattern).test(lower)) return icon;
+  }
+  return 'grid-2x2';
+}
+
+function colorForCategory(name) {
+  // Generate a consistent color from the name string
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  const colors = ['text-red-500','text-orange-500','text-amber-500','text-yellow-500',
+    'text-lime-500','text-green-500','text-emerald-500','text-teal-500',
+    'text-cyan-500','text-sky-500','text-blue-500','text-indigo-500',
+    'text-violet-500','text-purple-500','text-pink-500','text-rose-500'];
+  return colors[Math.abs(hash) % colors.length];
+}
+
+function buildCategoryNav() {
+  const nav = document.getElementById('category-nav');
+
+  // "All" first, then each category
+  const all = [{ name: 'All', label: 'All', image: '' }, ...categories];
+
+  nav.innerHTML = all.map(cat => {
+    const isActive = cat.name === activeCategory;
+    const icon     = iconForCategory(cat.label);
+    const clr      = isActive ? 'text-orange-500' : colorForCategory(cat.name);
+    const short    = cat.label.length > 9 ? cat.label.substring(0, 8) + '…' : cat.label;
+
+    return `
+      <button class="cat-btn flex flex-col items-center p-2.5 rounded-xl transition-all w-full ${isActive ? 'active' : 'text-gray-500 hover:bg-gray-50'}"
+        data-cat="${esc(cat.name)}" onclick="selectCategory('${esc(cat.name).replace(/'/g,"\\'")}')">
+        ${cat.image
+          ? `<img src="${esc(cat.image)}" alt="${esc(cat.label)}" class="w-6 h-6 object-contain mb-1 rounded">`
+          : `<i data-lucide="${icon}" class="w-5 h-5 mb-1 ${clr}"></i>`
+        }
+        <span class="text-[10px] font-semibold leading-tight text-center">${esc(short)}</span>
+      </button>`;
+  }).join('');
+
+  lucide.createIcons();
+}
+
+function selectCategory(cat) {
+  activeCategory = cat;
+  document.querySelectorAll('.cat-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.cat === cat);
+    if (b.dataset.cat !== cat) b.classList.add('text-gray-500', 'hover:bg-gray-50');
+    else { b.classList.remove('text-gray-500', 'hover:bg-gray-50'); }
+  });
+  filterAndRender();
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// PRODUCT GRID
+// ─────────────────────────────────────────────────────────────────────
+function filterAndRender() {
+  const q = (document.getElementById('search-input').value || '').toLowerCase().trim();
+  let filtered = allItems;
+
+  if (activeCategory && activeCategory !== 'All') {
+    filtered = filtered.filter(i => i.item_group === activeCategory);
+  }
+  if (q) {
+    filtered = filtered.filter(i =>
+      i.item_name.toLowerCase().includes(q) || i.item_code.toLowerCase().includes(q)
+    );
+  }
+  renderProductGrid(filtered);
+}
+
+// Color class index (deterministic by item_code hash)
+function colorBgClass(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) h = str.charCodeAt(i) + ((h << 5) - h);
+  return `color-bg-${(Math.abs(h) % COLOR_COUNT) + 1}`;
+}
+
+function getCartQty(item_code) {
+  const e = cart.find(c => c.item_code === item_code);
+  return e ? e.qty : 0;
+}
+
+function renderProductGrid(items) {
+  const grid = document.getElementById('product-grid');
+  document.getElementById('item-count-badge').textContent =
+    `${items.length} item${items.length !== 1 ? 's' : ''}`;
+
+  if (!items.length) {
+    grid.innerHTML = `
+      <div class="col-span-full flex flex-col items-center justify-center py-20 text-gray-400">
+        <i data-lucide="package-search" class="w-12 h-12 mb-3 text-gray-300"></i>
+        <p class="text-sm font-medium">No items found</p>
+        <p class="text-xs text-gray-300 mt-1">Try a different search or category</p>
+      </div>`;
+    lucide.createIcons();
+    return;
+  }
+
+  grid.innerHTML = items.map(item => {
+    const qty       = getCartQty(item.item_code);
+    const safeId    = safeKey(item.item_code);
+    const priceStr  = fmt(item.price);
+    const colorCls  = colorBgClass(item.item_code);
+    const icon      = iconForCategory(item.item_group);
+
+    const imageHtml = item.image
+      ? `<img src="${esc(item.image)}" alt="${esc(item.item_name)}"
+            class="h-24 w-full object-contain"
+            onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
+      : '';
+    const fallback = `<div class="${item.image ? 'hidden' : 'flex'} ${colorCls} w-full h-24 items-center justify-center rounded-lg" id="fb-${safeId}">
+        <i data-lucide="${icon}" class="w-10 h-10 text-white opacity-80"></i>
+      </div>`;
+
+    return `
+      <div class="product-card bg-white rounded-xl shadow-sm border border-transparent flex flex-col p-3 select-none"
+           data-code="${esc(item.item_code)}">
+        <!-- Image area -->
+        <div class="rounded-lg mb-2.5 overflow-hidden flex items-center justify-center bg-gray-50 min-h-[96px]"
+             onclick="quickAdd('${esc(item.item_code).replace(/'/g,"\\'")}')">
+          ${imageHtml}${fallback}
+        </div>
+        <!-- Info -->
+        <p class="text-[10px] text-gray-400 truncate mb-0.5">${esc(item.item_group)}</p>
+        <h3 class="text-xs font-semibold text-gray-800 mb-2 leading-tight min-h-[2.5em] line-clamp-2">${esc(item.item_name)}</h3>
+        <!-- Price + Qty -->
+        <div class="flex items-center justify-between mt-auto">
+          <span class="text-sm font-bold text-gray-900">${sym()}${priceStr}</span>
+          <div class="flex items-center bg-gray-100 rounded-lg overflow-hidden border border-gray-200">
+            <button class="px-2 py-1 hover:bg-red-100 hover:text-red-600 text-gray-500 font-bold text-sm transition-all"
+              onclick="changeQty('${esc(item.item_code).replace(/'/g,"\\'")}', -1)">−</button>
+            <span class="px-2 text-xs font-bold min-w-[18px] text-center" id="qd-${safeId}">${qty}</span>
+            <button class="px-2 py-1 hover:bg-indigo-100 hover:text-indigo-700 text-gray-500 font-bold text-sm transition-all"
+              onclick="changeQty('${esc(item.item_code).replace(/'/g,"\\'")}', 1)">+</button>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+
+  lucide.createIcons();
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// CART OPERATIONS
+// ─────────────────────────────────────────────────────────────────────
+function quickAdd(item_code) { changeQty(item_code, 1); }
+
+function changeQty(item_code, delta) {
+  const item = allItems.find(i => i.item_code === item_code);
+  if (!item) return;
+
+  const idx = cart.findIndex(c => c.item_code === item_code);
+  if (idx === -1 && delta > 0) {
+    cart.push({ item_code, item_name: item.item_name, price: item.price, qty: 1 });
+  } else if (idx !== -1) {
+    cart[idx].qty += delta;
+    if (cart[idx].qty <= 0) cart.splice(idx, 1);
+  }
+
+  // Update product grid qty without full re-render
+  const el = document.getElementById(`qd-${safeKey(item_code)}`);
+  if (el) {
+    el.textContent = getCartQty(item_code);
+    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  }
+
+  renderCart();
+}
+
+function removeCartItem(item_code) {
+  cart = cart.filter(c => c.item_code !== item_code);
+  const el = document.getElementById(`qd-${safeKey(item_code)}`);
+  if (el) el.textContent = '0';
+  renderCart();
+}
+
+function clearOrder() {
+  if (cart.length && !confirm('Clear all items from the order?')) return;
+  cart = []; discountValue = 0;
+  document.getElementById('roundoff-check').checked = false;
+  document.querySelectorAll('[id^="qd-"]').forEach(el => el.textContent = '0');
+  renderCart();
+}
+
+function renderCart() {
+  const body    = document.getElementById('cart-body');
+  const emptyEl = document.getElementById('cart-empty');
+
+  if (!cart.length) {
+    body.innerHTML = '';
+    emptyEl.style.display = '';
+    body.appendChild(emptyEl);
+    document.getElementById('cart-item-count').textContent = 'Items: 0';
+    recalcSummary();
+    return;
+  }
+
+  emptyEl.style.display = 'none';
+
+  body.innerHTML = cart.map(entry => `
+    <div class="flex items-start space-x-2 p-2.5 bg-gray-50 rounded-xl border border-gray-100">
+      <div class="flex-1 min-w-0">
+        <p class="text-xs font-semibold text-gray-800 leading-tight">${esc(entry.item_name)}</p>
+        <p class="text-[10px] text-gray-400 mt-0.5">${sym()}${fmt(entry.price)} each</p>
+      </div>
+      <div class="flex items-center space-x-1 flex-shrink-0">
+        <button onclick="changeQty('${esc(entry.item_code).replace(/'/g,"\\'")}', -1)"
+          class="w-6 h-6 bg-white border border-gray-200 rounded-lg flex items-center justify-center text-gray-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-xs font-bold transition-all">−</button>
+        <span class="text-xs font-bold w-5 text-center">${entry.qty}</span>
+        <button onclick="changeQty('${esc(entry.item_code).replace(/'/g,"\\'")}', 1)"
+          class="w-6 h-6 bg-white border border-gray-200 rounded-lg flex items-center justify-center text-gray-500 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 text-xs font-bold transition-all">+</button>
+      </div>
+      <div class="flex flex-col items-end flex-shrink-0">
+        <span class="text-xs font-bold text-gray-900">${sym()}${fmt(entry.price * entry.qty)}</span>
+        <button onclick="removeCartItem('${esc(entry.item_code).replace(/'/g,"\\'")}'))"
+          class="mt-1 w-5 h-5 text-red-400 hover:text-red-600 transition-all flex items-center justify-center">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+    </div>`).join('');
+
+  body.insertBefore(emptyEl, null); // keep in DOM
+
+  const total = cart.reduce((s, c) => s + c.qty, 0);
+  document.getElementById('cart-item-count').textContent = `Items: ${total}`;
+
+  lucide.createIcons();
+  recalcSummary();
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// SUMMARY CALC
+// ─────────────────────────────────────────────────────────────────────
+function getTaxRate() {
+  // Settings tax override takes precedence
+  const override = parseFloat(settings.taxRate || 0);
+  return override; // as percent
+}
+
+function recalcSummary() {
+  const subtotal = cart.reduce((s, c) => s + (c.price * c.qty), 0);
+  const taxRate  = getTaxRate();
+  const taxAmt   = subtotal * (taxRate / 100);
+
+  let discAmt = 0;
+  if (discountType === 'amount') {
+    discAmt = Math.min(discountValue, subtotal + taxAmt);
+  } else {
+    discAmt = (subtotal + taxAmt) * (discountValue / 100);
+  }
+
+  let total    = subtotal + taxAmt - discAmt;
+  let roundoff = 0;
+  if (document.getElementById('roundoff-check')?.checked) {
+    const rounded = Math.round(total);
+    roundoff      = rounded - total;
+    total         = rounded;
+  }
+
+  const s = sym();
+  document.getElementById('summary-subtotal').textContent  = s + fmt(subtotal);
+  document.getElementById('summary-tax').textContent       = taxRate > 0 ? s + fmt(taxAmt) + ` (${taxRate}%)` : s + '0.00';
+  document.getElementById('summary-discount').textContent  = '-' + s + fmt(discAmt);
+  document.getElementById('summary-roundoff').textContent  = fmt(roundoff);
+  document.getElementById('summary-total').textContent     = s + fmt(total);
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// DISCOUNT MODAL
+// ─────────────────────────────────────────────────────────────────────
+function openDiscountModal() {
+  document.getElementById('discount-modal').classList.remove('hidden');
+  document.getElementById('discount-value-input').value = discountValue || '';
+}
+function setDiscType(type) {
+  discountType = type;
+  document.getElementById('disc-type-amount').className  =
+    `flex-1 py-2 text-sm font-semibold transition-all ${type==='amount'  ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600'}`;
+  document.getElementById('disc-type-percent').className =
+    `flex-1 py-2 text-sm font-semibold transition-all ${type==='percent' ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600'}`;
+}
+function applyDiscount() {
+  discountValue = parseFloat(document.getElementById('discount-value-input').value) || 0;
+  document.getElementById('discount-modal').classList.add('hidden');
+  recalcSummary();
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// SETTINGS
+// ─────────────────────────────────────────────────────────────────────
+function loadSettings() {
+  try {
+    const s = JSON.parse(localStorage.getItem('pos_settings') || '{}');
+    settings.taxRate   = parseFloat(s.taxRate   || 0);
+    settings.footerMsg = s.footerMsg || 'Thank you! Please come again.';
+  } catch { settings = { taxRate: 0, footerMsg: 'Thank you! Please come again.' }; }
+}
+
+function saveSettings() {
+  settings.taxRate   = parseFloat(document.getElementById('settings-tax-rate').value) || 0;
+  settings.footerMsg = document.getElementById('settings-footer').value.trim() || 'Thank you! Please come again.';
+  localStorage.setItem('pos_settings', JSON.stringify(settings));
+  document.getElementById('settings-modal').classList.add('hidden');
+  recalcSummary();
+  showToast('✓ Settings saved');
+}
+
+function openSettings() {
+  // Populate current values
+  document.getElementById('settings-current-company').textContent = session.company || '—';
+  document.getElementById('settings-current-profile').textContent = session.posProfile || '—';
+  document.getElementById('settings-current-pl').textContent      = session.priceList || '—';
+  document.getElementById('settings-current-cashier').textContent = session.cashier || '—';
+  document.getElementById('settings-tax-rate').value             = settings.taxRate || '';
+  document.getElementById('settings-footer').value               = settings.footerMsg || '';
+  document.getElementById('settings-modal').classList.remove('hidden');
+  lucide.createIcons();
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// RECEIPT / PRINT
+// ─────────────────────────────────────────────────────────────────────
+function buildReceiptHTML() {
+  const now      = new Date();
+  const dateStr  = now.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' });
+  const timeStr  = now.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
+  const customer = document.getElementById('customer-name-input').value.trim() || 'Walk-in Customer';
+  const ordNo    = document.getElementById('order-number-badge').textContent;
+  const s        = sym();
+
+  const subtotal = cart.reduce((a, c) => a + c.price * c.qty, 0);
+  const taxRate  = getTaxRate();
+  const taxAmt   = subtotal * (taxRate / 100);
+
+  let discAmt = discountType === 'amount'
+    ? Math.min(discountValue, subtotal + taxAmt)
+    : (subtotal + taxAmt) * (discountValue / 100);
+  let total = subtotal + taxAmt - discAmt;
+  let roundoff = 0;
+  if (document.getElementById('roundoff-check')?.checked) {
+    roundoff = Math.round(total) - total;
+    total   += roundoff;
+  }
+
+  const lhImg  = (company.letterhead_image || '').trim();
+  const coName = (company.name || session.company || 'Dreams').toUpperCase();
+
+  // ── HEADER ────────────────────────────────────────────────────────────
+  let headerHtml;
+  if (lhImg) {
+    headerHtml = `<div class="rct-header">
+      <img src="${esc(lhImg)}" alt="${esc(coName)}">
+      ${company.address ? `<div class="rct-co-sub">${esc(company.address)}</div>` : ''}
+      ${company.phone   ? `<div class="rct-co-sub">Tel: ${esc(company.phone)}</div>` : ''}
+    </div>`;
+  } else {
+    headerHtml = `<div class="rct-header">
+      <div class="rct-co-name">${esc(coName)}</div>
+      ${company.address ? `<div class="rct-co-sub">${esc(company.address)}</div>` : ''}
+      ${company.phone   ? `<div class="rct-co-sub">Tel: ${esc(company.phone)}</div>` : ''}
+      ${company.email   ? `<div class="rct-co-sub">${esc(company.email)}</div>` : ''}
+    </div>`;
+  }
+
+  // ── ITEM ROWS (2-col: name | rate×qty / amount) ───────────────────────
+  const itemRows = cart.map(c => {
+    const qtyDisplay = Number.isInteger(c.qty) ? c.qty : c.qty.toFixed(2);
+    return `<tr>
+      <td class="ci-name">${esc(c.item_name)}</td>
+      <td class="ci-detail">
+        <span class="ci-calc">${fmt(c.price)} x ${qtyDisplay}</span><br>
+        <span class="ci-amt-val">${s}${fmt(c.price * c.qty)}</span>
+      </td>
+    </tr>`;
+  }).join('');
+
+  // ── TOTALS ────────────────────────────────────────────────────────────
+  let totalsRows = '';
+  if (taxAmt > 0) {
+    totalsRows += `<tr><td class="tl">Subtotal</td><td class="tr">${s}${fmt(subtotal)}</td></tr>`;
+    totalsRows += `<tr><td class="tl">Tax (${taxRate}%)</td><td class="tr">${s}${fmt(taxAmt)}</td></tr>`;
+  }
+  if (discAmt > 0.005) {
+    totalsRows += `<tr><td class="tl">Discount</td><td class="tr">- ${s}${fmt(discAmt)}</td></tr>`;
+  }
+  if (Math.abs(roundoff) > 0.005) {
+    totalsRows += `<tr><td class="tl">Round Off</td><td class="tr">${fmt(roundoff)}</td></tr>`;
+  }
+
+  const footerMsg = settings.footerMsg || 'Thank you! Please come again.';
+  const STARS = '✦ ✦ ✦ ✦ ✦';
+
+  return `<div class="pos-receipt">
+
+    ${headerHtml}
+
+    <table class="rct-meta" style="margin-top:5px;">
+      <tr><td class="ml">Date</td><td class="mr">${dateStr}</td></tr>
+      <tr><td class="ml">Time</td><td class="mr">${timeStr}</td></tr>
+      <tr><td class="ml">Customer</td><td class="mr">${esc(customer)}</td></tr>
+      <tr><td class="ml">Station</td><td class="mr">${esc(session.posProfile || '—')}</td></tr>
+    </table>
+
+    <hr class="rct-dash">
+
+    <table class="rct-items">
+      <tbody>${itemRows}</tbody>
+    </table>
+
+    <hr class="rct-dash">
+
+    <table class="rct-totals">
+      ${totalsRows}
+    </table>
+
+    <hr class="rct-solid">
+
+    <table class="rct-totals rct-grand">
+      <tr>
+        <td class="tl">GRAND TOTAL</td>
+        <td class="tr">${s}${fmt(total)}</td>
+      </tr>
+    </table>
+
+    <hr class="rct-solid">
+
+    <div class="rct-cashier">Served by: <b>${esc(session.cashier || 'Cashier')}</b></div>
+
+    <div class="rct-footer">
+      <div class="rct-dbl" style="margin:6px 0 4px;"></div>
+      <div class="rct-thankyou">Thank You!</div>
+      <div style="font-size:8pt;margin:2px 0;">${esc(footerMsg)}</div>
+      <div class="rct-stars" style="margin:5px 0 2px;">${STARS}</div>
+    </div>
+
+  </div>`;
+}
+
+function openReceiptModal() {
+  if (!cart.length) { showToast('Cart is empty!', true); return; }
+  const html = buildReceiptHTML();
+  document.getElementById('receipt-screen-area').innerHTML = html;
+  document.getElementById('receipt-print-area').innerHTML  = html;
+  document.getElementById('receipt-print-area').style.display = 'block';
+  document.getElementById('receipt-modal').classList.remove('hidden');
+  lucide.createIcons();
+}
+
+function doPrint() {
+  // Ensure the hidden receipt area is block before printing
+  // (inline display:none would beat @media print without this)
+  const area = document.getElementById('receipt-print-area');
+  area.style.display = 'block';
+  area.style.position = 'static'; // reset off-screen positioning
+  setTimeout(() => {
+    window.print();
+    // Restore off-screen after print dialog
+    area.style.position = 'absolute';
+    area.style.left     = '-9999px';
+  }, 50);
+}
+
+function startNewOrder() {
+  cart = []; discountValue = 0;
+  document.getElementById('roundoff-check').checked = false;
+  document.getElementById('customer-name-input').value = '';
+  document.querySelectorAll('[id^="qd-"]').forEach(el => el.textContent = '0');
+  orderSeq++;
+  document.getElementById('order-number-badge').textContent = '#ORD' + String(orderSeq).padStart(3, '0');
+  renderCart();
+  document.getElementById('receipt-modal').classList.add('hidden');
+  document.getElementById('receipt-print-area').style.display = 'none';
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────────────────────────────
+function esc(s) {
+  return String(s || '')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function safeKey(s) {
+  return (s || '').replace(/[^a-zA-Z0-9]/g, '_');
+}
+
+function sym() {
+  const cur = session.currency || company.currency || 'NGN';
+  const m = { USD:'$', EUR:'€', GBP:'£', KES:'KSh ', INR:'₹', NGN:'₦', GHS:'₵', ZAR:'R ', AED:'د.إ ' };
+  return m[cur] !== undefined ? m[cur] : cur + ' ';
+}
+
+function fmt(n) {
+  return (Math.round((n || 0) * 100) / 100)
+    .toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function showToast(msg, isErr = false) {
+  const t = document.createElement('div');
+  t.className = `fixed bottom-6 left-1/2 -translate-x-1/2 px-5 py-3 rounded-xl text-sm font-semibold text-white shadow-2xl z-[99999] transition-all
+    ${isErr ? 'bg-rose-600' : 'bg-emerald-600'}`;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3200);
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// EVENT WIRING
+// ─────────────────────────────────────────────────────────────────────
+document.getElementById('btn-start-session').addEventListener('click', startSession);
+document.getElementById('btn-close-receipt').addEventListener('click', () => {
+  document.getElementById('receipt-modal').classList.add('hidden');
+});
+document.getElementById('btn-do-print').addEventListener('click', doPrint);
+document.getElementById('btn-new-order').addEventListener('click', startNewOrder);
+document.getElementById('btn-close-discount').addEventListener('click', () => {
+  document.getElementById('discount-modal').classList.add('hidden');
+});
+document.getElementById('btn-apply-discount').addEventListener('click', applyDiscount);
+document.getElementById('btn-close-settings').addEventListener('click', () => {
+  document.getElementById('settings-modal').classList.add('hidden');
+});
+document.getElementById('btn-save-settings').addEventListener('click', saveSettings);
+document.getElementById('search-input').addEventListener('input', filterAndRender);
+
+// Company change → reload profiles
+document.getElementById('session-company').addEventListener('change', e => {
+  loadPosProfilesForCompany(e.target.value);
+});
+// Profile change → show price list hint
+document.getElementById('session-pos-profile').addEventListener('change', updateProfileHint);
+
+// ─────────────────────────────────────────────────────────────────────
+// BOOT
+// ─────────────────────────────────────────────────────────────────────
+(async function boot() {
+  startClock();
+  updateOnlineStatus();
+  loadSettings();
+
+  try {
+    db = await openDB();
+  } catch(e) {
+    console.error('IndexedDB open failed:', e);
+  }
+
+  lucide.createIcons();
+
+  // Starting a session always requires internet — no offline auto-load
+  await openSessionModal();
+})();
+</script>
+
+</body>
+</html>
